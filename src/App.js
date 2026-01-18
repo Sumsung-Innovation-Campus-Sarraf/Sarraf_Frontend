@@ -1,25 +1,20 @@
 import logo from './logo.svg';
 import './App.css';
+import LandingPage from './Pages/LandingPage';
+import EstimationPage from './Pages/EstimationPage';
+import { BrowserRouter, Routes, Route } from "react-router-dom"
 
-function App() {
+
+const App = () => {
+
   return (
-    <div className="App">
-      <header className="App-header">
-        <img src={logo} className="App-logo" alt="logo" />
-        <p>
-          Edit <code>src/App.js</code> and save to reload.
-        </p>
-        <a
-          className="App-link"
-          href="https://reactjs.org"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Learn React
-        </a>
-      </header>
-    </div>
+     <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/estimate" element={<EstimationPage />} />
+      </Routes>
+    </BrowserRouter>
   );
-}
+};
 
 export default App;
