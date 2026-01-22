@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import {useNavigate } from "react-router-dom";
 import logo from "../assets/logo.png";
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -42,7 +42,7 @@ const Navbar = () => {
                   ${
                     active === link
                       ? "text-[#0B5D1E]"
-                      : "text-[#0B5D1E] hover:text-white"
+                      : "text-[#0B5D1E] hover:text-yellow-600"
                   }`}
               >
                 {link}

@@ -1,4 +1,6 @@
+import { useNavigate } from "react-router-dom";
 const Hero = () => {
+  const navigate = useNavigate();
   return (
     <section className="bg-white text-gray-900 min-h-[80vh] flex items-center">
       <div className="max-w-5xl mx-auto px-6 py-8 text-center">
@@ -24,13 +26,17 @@ const Hero = () => {
          </p>
 
         {/* CTA Buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
-          <button className="bg-[#0B5D1E] text-white font-semibold px-8 py-3 rounded-full hover:bg-[#92c766] transition flex items-center gap-2 shadow-md">
-            Estimate
-            <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-              <path d="M10 12l-5-5h10l-5 5z"/>
-            </svg>
-          </button>
+    <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
+  <button
+    onClick={() => navigate("/estimate")}
+    className="bg-[#0B5D1E] text-white font-semibold px-8 py-3 rounded-full hover:bg-[#92c766] transition flex items-center gap-2 shadow-md"
+  >
+    Estimate
+    <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+      <path d="M10 12l-5-5h10l-5 5z" />
+    </svg>
+  </button>
+
           
           <button className="bg-white text-gray-700 font-semibold px-8 py-3 rounded-full border-2 border-gray-300 hover:border-gray-400 transition flex items-center gap-2">
             Watch Demo
