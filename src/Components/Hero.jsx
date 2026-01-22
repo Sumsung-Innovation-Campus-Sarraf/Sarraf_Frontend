@@ -13,15 +13,15 @@ const Hero = () => {
 
         {/* Main Heading */}
         <h1 className="text-5xl md:text-6xl font-bold text-gray-900 mb-6 leading-tight">
-          Reliable Payment Solutions for<br />
-          International Education
-        </h1>
+         Your Real-Time Euro & Dollar <br />
+          Rates in DZ        
+          </h1>
 
         {/* Subtitle */}
         <p className="text-gray-600 text-lg md:text-xl mb-10 max-w-3xl mx-auto">
-          The easiest and fastest way to pay tuition and fees to educational institutions, businesses,<br />
-          and government agencies worldwide.
-        </p>
+         Track Algeria’s unofficial exchange rates instantly and stay ahead <br />
+         in the black market.        
+         </p>
 
         {/* CTA Buttons */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
