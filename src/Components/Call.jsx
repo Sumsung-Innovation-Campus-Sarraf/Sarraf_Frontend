@@ -17,7 +17,7 @@ const CallToAction = () => {
 
   return (
     <section className="py-2">
-         <div className="bg-[#094a18] py-16">
+         <div className="bg-[#094a18] max-w-4xl  mx-auto px-16 py-16 rounded-2xl">
         <div className="max-w-4xl mx-auto px-6 text-center">
           <div className="inline-block bg-[#a3d977] text-[#0B5D1E] text-xs font-bold px-4 py-1 rounded-full mb-4">
             SUBSCRIBE

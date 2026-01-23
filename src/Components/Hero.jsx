@@ -1,7 +1,7 @@
 const Hero = () => {
   return (
-    <section className="bg-white text-gray-900 min-h-[80vh] flex items-center">
-      <div className="max-w-5xl mx-auto px-6 py-8 text-center">
+    <section className=" flex items-center">
+   <div className="max-w-5xl  mx-auto px-6 py-8 text-center bg-white text-gray-900 max-h-[78vh] rounded-2xl shadow-xl border">
         
         {/* Badge */}
         <div className="inline-flex items-center gap-2 bg-green-50 border border-green-200 rounded-full px-4 py-2 mb-8">
@@ -12,7 +12,7 @@ const Hero = () => {
         </div>
 
         {/* Main Heading */}
-        <h1 className="text-5xl md:text-6xl font-bold text-gray-900 mb-6 leading-tight">
+        <h1 className="text-5xl md:text-5xl font-bold text-gray-900 mb-6 leading-tight">
           Reliable Payment Solutions for<br />
           International Education
         </h1>
@@ -46,3 +46,4 @@ const Hero = () => {
     </section>
   );
 };export default Hero;
+

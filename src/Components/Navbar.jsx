@@ -7,17 +7,19 @@ const Navbar = () => {
   const [active, setActive] = useState("Home");
   const navigate = useNavigate();
 
-  const links = ["Home", "Estimate", "Contact"];
+  const links = ["Home", "Estimate", "Contact", "Metal"];
 
   const handleClick = (link) => {
     setActive(link);
 
     if (link === "Home") navigate("/");
     else if (link === "Estimate") navigate("/estimate");
+   
     else if (link === "Contact") {
       const footer = document.getElementById("footer");
       if (footer) footer.scrollIntoView({ behavior: "smooth" });
     }
+    else if (link === "Metal") navigate("/metal");
 
     setIsOpen(false); 
   };
