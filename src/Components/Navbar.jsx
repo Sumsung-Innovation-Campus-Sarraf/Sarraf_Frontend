@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
-import logo from "../assets/logoo.png";
+import {useNavigate } from "react-router-dom";
+import logo from "../assets/logo.png";
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [active, setActive] = useState("Home");
@@ -30,8 +30,8 @@ const Navbar = () => {
         {/* Desktop Navbar - Pill Shape */}
         <div className="hidden md:flex items-center justify-between bg-white rounded-full px-8 py-4 shadow-lg">
           {/* Logo */}
-          <div className="flex items-center gap-2">
-            <img src={logo} alt="Logo" className="h-10 w-auto" />
+          <div className="flex items-center ">
+            <img src={logo} alt="Logo" className="px-6 h-10 w-auto" />
           </div>
 
           {/* Menu Links */}
@@ -44,7 +44,7 @@ const Navbar = () => {
                   ${
                     active === link
                       ? "text-[#0B5D1E]"
-                      : "text-[#0B5D1E] hover:text-white"
+                      : "text-[#0B5D1E] hover:text-yellow-600"
                   }`}
               >
                 {link}
