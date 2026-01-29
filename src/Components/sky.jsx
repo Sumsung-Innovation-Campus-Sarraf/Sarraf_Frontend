@@ -32,15 +32,15 @@ export default function MoneyRainBackground() {
         speedX: Math.random() * 0.5 - 0.25,
         size: Math.random() * 20 + 10,
         char: chars[Math.floor(Math.random() * chars.length)],
-        color: Math.random() > 0.5 ? "#FFD700" : "#C0C0C0",
+        color: Math.random() > 0.5 ? "#FFD700" : "#0B5D1E",
       });
     }
 
     let animationId;
     const animate = () => {
       const gradient = ctx.createLinearGradient(0, 0, window.innerWidth, window.innerHeight);
-      gradient.addColorStop(0, "#0B3D0B");
-      gradient.addColorStop(1, "#1C1C1C");
+      gradient.addColorStop(0, "#FFFFFF");
+      gradient.addColorStop(1, "#FFFFFF");
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
 

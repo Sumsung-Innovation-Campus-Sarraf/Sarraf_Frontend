@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import StarrySky from "../Components/sky.jsx";
+import Navbar from '../Components/Navbar.jsx'
 import {
   LineChart,
   Line,
@@ -27,6 +28,39 @@ export default function MetalsPage() {
   const [silverCurrentPrice, setSilverCurrentPrice] = useState(null);
   const [silverForecast, setSilverForecast] = useState(null);
 
+  /* =======================
+     LOAD STORED DATA
+  ======================= */
+  useEffect(() => {
+    const stored = localStorage.getItem("metal_cached_data");
+    if (!stored) return;
+
+    const parsed = JSON.parse(stored);
+
+    setGoldCurrentPrice(parsed.gold?.current ?? null);
+    setGoldForecast(parsed.gold?.forecast ?? null);
+
+    setSilverCurrentPrice(parsed.silver?.current ?? null);
+    setSilverForecast(parsed.silver?.forecast ?? null);
+  }, []);
+
+  const saveCache = (metal, current, forecast) => {
+    const existing = JSON.parse(
+      localStorage.getItem("metal_cached_data") || "{}"
+    );
+
+    const updated = {
+      ...existing,
+      [metal]: {
+        current,
+        forecast,
+        stored_at: new Date().toISOString(),
+      },
+    };
+
+    localStorage.setItem("metal_cached_data", JSON.stringify(updated));
+  };
+
   const ranges = [
     { label: "1 year", value: "1y" },
     { label: "2 months", value: "2m" },
@@ -35,133 +69,133 @@ export default function MetalsPage() {
   ];
 
   /* =======================
-     FETCH GOLD HISTORY
+     FETCH METAL
+  ======================= */
+  const fetchMetal = async (metal) => {
+  try {
+    /* ===== HISTORY (always fetched) ===== */
+    const historyRes = await fetch(
+      `http://localhost:8000/${metal}-price-history?range=${range}`
+    );
+    const historyJson = await historyRes.json();
+
+    if (historyJson.success) {
+      if (metal === "gold") setGoldHistory(historyJson.data);
+      else setSilverHistory(historyJson.data);
+    }
+
+    /* ===== CURRENT + FORECAST (cached) ===== */
+    const storedData = JSON.parse(localStorage.getItem("metal_cached_data") || "{}");
+    const cached = storedData[metal];
+
+    if (cached?.current != null && cached?.forecast != null) {
+      // Already cached — use it and skip fetch
+      if (metal === "gold") {
+        setGoldCurrentPrice(cached.current);
+        setGoldForecast(cached.forecast);
+      } else {
+        setSilverCurrentPrice(cached.current);
+        setSilverForecast(cached.forecast);
+      }
+      return; // ✅ skip API call
+    }
+
+    /* ===== FETCH FORECAST IF NOT CACHED ===== */
+    const forecastRes = await fetch(
+      `http://localhost:8000/predict_${metal}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model_type: "direction",
+          horizon: "monthly",
+        }),
+      }
+    );
+
+    const forecastJson = await forecastRes.json();
+
+    if (forecastJson.success) {
+      const forecastData = {
+        direction: forecastJson.prediction.direction,
+        up_prob: forecastJson.prediction.up_probability,
+        down_prob: forecastJson.prediction.down_probability,
+      };
+
+      const currentPrice = historyJson.statistics.current_price;
+
+      if (metal === "gold") {
+        setGoldCurrentPrice(currentPrice);
+        setGoldForecast(forecastData);
+      } else {
+        setSilverCurrentPrice(currentPrice);
+        setSilverForecast(forecastData);
+      }
+
+      // Save to localStorage
+      saveCache(metal, currentPrice, forecastData);
+    }
+  } catch (err) {
+    console.error(`Error fetching ${metal}:`, err);
+  }
+};
+
+
+  /* =======================
+     EFFECT
   ======================= */
   useEffect(() => {
-    const fetchGoldHistory = async () => {
-      try {
-        const res = await fetch(
-          `http://localhost:8000/gold-price-history?range=${range}`
-        );
-        const json = await res.json();
-        if (json.success) {
-          setGoldHistory(json.data);
-          setGoldCurrentPrice(json.statistics.current_price);
-        }
-      } catch (err) {
-        console.error("Error fetching gold history:", err);
-      }
-    };
-    fetchGoldHistory();
+    fetchMetal("gold");
+    fetchMetal("silver");
   }, [range]);
 
   /* =======================
-     FETCH GOLD FORECAST
-  ======================= */
-  useEffect(() => {
-    const fetchGoldForecast = async () => {
-      try {
-        const res = await fetch("http://localhost:8000/predict_gold", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model_type: "direction", horizon: "monthly" }),
-        });
-        const json = await res.json();
-        if (json.success) {
-          setGoldForecast({
-            direction: json.prediction.direction,
-            up_prob: json.prediction.up_probability,
-            down_prob: json.prediction.down_probability,
-          });
-        }
-      } catch (err) {
-        console.error("Error fetching gold forecast:", err);
-      }
-    };
-    fetchGoldForecast();
-  }, []);
-
-  /* =======================
-     FETCH SILVER HISTORY
-  ======================= */
-  useEffect(() => {
-    const fetchSilverHistory = async () => {
-      try {
-        const res = await fetch(
-          `http://localhost:8000/silver-price-history?range=${range}`
-        );
-        const json = await res.json();
-        if (json.success) {
-          setSilverHistory(json.data);
-          setSilverCurrentPrice(json.statistics.current_price);
-        }
-      } catch (err) {
-        console.error("Error fetching silver history:", err);
-      }
-    };
-    fetchSilverHistory();
-  }, [range]);
-
-  /* =======================
-     FETCH SILVER FORECAST
-  ======================= */
-  useEffect(() => {
-    const fetchSilverForecast = async () => {
-      try {
-        const res = await fetch("http://localhost:8000/predict_silver", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model_type: "direction", horizon: "monthly" }),
-        });
-        const json = await res.json();
-        if (json.success) {
-          setSilverForecast({
-            direction: json.prediction.direction,
-            up_prob: json.prediction.up_probability,
-            down_prob: json.prediction.down_probability,
-          });
-        }
-      } catch (err) {
-        console.error("Error fetching silver forecast:", err);
-      }
-    };
-    fetchSilverForecast();
-  }, []);
-
-  /* =======================
-     MIN / MAX HELPERS
+     MIN / MAX
   ======================= */
   const getMinMax = (data) => {
-    if (!data || data.length === 0) return {};
-    const minPoint = data.reduce((a, b) => (a.price < b.price ? a : b));
-    const maxPoint = data.reduce((a, b) => (a.price > b.price ? a : b));
-    return { minPoint, maxPoint };
+    if (!data?.length) return {};
+    return {
+      minPoint: data.reduce((a, b) => (a.price < b.price ? a : b)),
+      maxPoint: data.reduce((a, b) => (a.price > b.price ? a : b)),
+    };
   };
 
   const goldMinMax = useMemo(() => getMinMax(goldHistory), [goldHistory]);
   const silverMinMax = useMemo(() => getMinMax(silverHistory), [silverHistory]);
 
   /* =======================
-     PRICE SECTION COMPONENT
+     PRICE SECTION
   ======================= */
-  const PriceSection = ({ title, history, currentPrice, forecast, minMax, lineColor }) => (
+  const PriceSection = ({
+    title,
+    history,
+    currentPrice,
+    forecast,
+    minMax,
+    lineColor,
+  }) => (
     <div className="space-y-6">
+     
       <h2 className="text-2xl font-bold">{title}</h2>
 
-      {/* Info Boxes */}
       <div className="flex gap-4 flex-wrap justify-center">
-        <div className="flex-1 max-w-xs bg-green-50 border border-green-300 rounded-xl p-4 text-center shadow">
+        <div className="flex-1 max-w-xs bg-green-50 border rounded-xl p-4 text-center">
           <p className="text-xs text-gray-500">Current Price</p>
-          <p className="text-xl font-bold mt-1">
-            {currentPrice ? currentPrice.toFixed(2) + " $" : "..."}
+          <p className="text-xl font-bold">
+            {currentPrice ? `${currentPrice.toFixed(2)} $` : "..."}
           </p>
         </div>
 
-        <div className="flex-1 max-w-xs bg-yellow-50 border border-yellow-300 rounded-xl p-4 text-center shadow">
-          <p className="text-xs text-gray-500">Forecast Direction (Next Month)</p>
+        <div className="flex-1 max-w-xs bg-yellow-50 border rounded-xl p-4 text-center">
+          <p className="text-xs text-gray-500">
+            Forecast Direction (Next Month)
+          </p>
+
           <p
-            className={`text-xl font-bold mt-1 ${
-              forecast?.direction === "UP" ? "text-green-600" : "text-red-500"
+            className={`text-xl font-bold ${
+              forecast?.direction === "UP"
+                ? "text-green-600"
+                : "text-red-500"
             }`}
           >
             {forecast?.direction === "UP"
@@ -172,28 +206,41 @@ export default function MetalsPage() {
           </p>
 
           {forecast && (
-            <p className="text-xs text-gray-600 mt-1">
-              ↑ {(forecast.up_prob * 100).toFixed(1)}% | ↓ {(forecast.down_prob * 100).toFixed(1)}%
+            <p className="text-xs text-gray-600">
+              ↑ {(forecast.up_prob * 100).toFixed(1)}% | ↓{" "}
+              {(forecast.down_prob * 100).toFixed(1)}%
             </p>
           )}
-
-          <p className="text-xs text-gray-400 mt-1">Model accuracy: 68%</p>
         </div>
       </div>
 
-      {/* Chart */}
-      <div className="h-72 bg-gray-50 p-2 rounded-lg">
+      <div className="h-72 bg-gray-50 rounded-lg p-2">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={history}>
             <XAxis dataKey="date" tick={{ fontSize: 10 }} />
             <YAxis domain={["auto", "auto"]} />
             <Tooltip />
-            <Line type="monotone" dataKey="price" stroke={lineColor} strokeWidth={2} dot={false} />
+            <Line
+              dataKey="price"
+              stroke={lineColor}
+              strokeWidth={2}
+              dot={false}
+            />
             {minMax.minPoint && (
-              <ReferenceDot x={minMax.minPoint.date} y={minMax.minPoint.price} r={4} fill="#0B5D1E" />
+              <ReferenceDot
+                x={minMax.minPoint.date}
+                y={minMax.minPoint.price}
+                r={4}
+                fill="#0B5D1E"
+              />
             )}
             {minMax.maxPoint && (
-              <ReferenceDot x={minMax.maxPoint.date} y={minMax.maxPoint.price} r={4} fill="#D4AF37" />
+              <ReferenceDot
+                x={minMax.maxPoint.date}
+                y={minMax.maxPoint.price}
+                r={4}
+                fill="#D4AF37"
+              />
             )}
           </LineChart>
         </ResponsiveContainer>
@@ -207,17 +254,17 @@ export default function MetalsPage() {
   return (
     <>
       <StarrySky />
-
-      <div className="flex items-center justify-center min-h-screen px-6">
-        <div className="max-w-5xl w-full bg-white text-gray-900 rounded-2xl shadow-xl border p-10 space-y-12">
-          {/* Range Buttons */}
-          <div className="flex gap-4 flex-wrap justify-center">
+      <div className="flex justify-center min-h-screen px-6">
+        <div className="max-w-5xl w-full bg-white rounded-2xl shadow-xl p-10 space-y-12">
+          <div className="flex gap-4 justify-center flex-wrap">
             {ranges.map((btn) => (
               <button
                 key={btn.value}
                 onClick={() => setRange(btn.value)}
                 className={`px-4 py-2 rounded-full ${
-                  range === btn.value ? "bg-green-700 text-white" : "bg-gray-200 text-gray-700"
+                  range === btn.value
+                    ? "bg-green-700 text-white"
+                    : "bg-gray-200"
                 }`}
               >
                 {btn.label}
@@ -225,7 +272,6 @@ export default function MetalsPage() {
             ))}
           </div>
 
-          {/* GOLD SECTION */}
           <PriceSection
             title="Gold Prices (USD)"
             history={goldHistory}
@@ -235,7 +281,6 @@ export default function MetalsPage() {
             lineColor="#B91C1C"
           />
 
-          {/* SILVER SECTION */}
           <PriceSection
             title="Silver Prices (USD)"
             history={silverHistory}

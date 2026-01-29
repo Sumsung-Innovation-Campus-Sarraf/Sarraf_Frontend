@@ -2,7 +2,7 @@ import logo from './logo.svg';
 import './App.css';
 import LandingPage from './Pages/LandingPage';
 import EstimationPage from './Pages/EstimationPage';
-import MetalPage from './Pages/MetalPage';
+import MetalPage from './Pages/Metal';
 import { BrowserRouter, Routes, Route } from "react-router-dom"
 
 

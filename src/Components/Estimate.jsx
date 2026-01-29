@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import {
   LineChart,
   Line,
@@ -7,24 +7,34 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  TrendingUp,
+  TrendingDown,
+} from "lucide-react";
 
 export default function Estimate() {
-  const [amount, setAmount] = useState(2140);
+  const [amount, setAmount] = useState(1);
   const [from, setFrom] = useState("USD");
   const [to, setTo] = useState("DZD");
-  const [todayParallel, setTodayParallel] = useState(0);
+  const [todayParallel, setTodayParallel] = useState(null);
   const [history, setHistory] = useState([]);
   const [currentPage, setCurrentPage] = useState(0);
   const [hasConverted, setHasConverted] = useState(false);
 
-  // Fetch depuis le backend
-  const fetchData = () => {
+  /* =============================
+   * FETCH DATA
+   * ============================= */
+  const fetchData = async () => {
     const backendUrl = process.env.REACT_APP_BACKEND_URL;
 
-    fetch(`${backendUrl}/?currency=EUR`)
-      .then((res) => res.json())
-      .then((data) => {
+    try {
+      /* ========= EUR (UNCHANGED) ========= */
+      if (from === "EUR") {
+        const res = await fetch(`${backendUrl}/?currency=EUR`);
+        const data = await res.json();
+
         if (data.status === "success") {
           setTodayParallel(data.today_parallel);
 
@@ -48,16 +58,73 @@ export default function Estimate() {
 
           setHistory([...past, ...future]);
         }
-      })
-      .catch((err) => console.error("Erreur fetch forecast:", err));
+        return;
+      }
+
+      /* ========= USD (NEW) ========= */
+      if (from === "USD") {
+        // History
+        const historyRes = await fetch(
+          `${backendUrl}/usd/history?days=30&rate_type=parallel`
+        );
+        const historyData = await historyRes.json();
+
+        // Forecast (today)
+        const forecastRes = await fetch(`${backendUrl}/usd/forecast`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+        });
+        const forecastData = await forecastRes.json();
+
+        if (!historyData.success || !forecastData.success) return;
+
+        const todayRate =
+          typeof forecastData.current_rate === "number"
+            ? forecastData.current_rate
+            : typeof forecastData.forecast === "number"
+            ? forecastData.forecast
+            : null;
+
+        setTodayParallel(todayRate);
+
+        const past = historyData.data.map((d) => ({
+          day: new Date(d.date).toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+          }),
+          rate: d.usd_dzd_parallel,
+          type: "history",
+        }));
+
+        const today = new Date();
+        const future = Array.from({ length: 30 }, (_, i) => {
+          const date = new Date(today);
+          date.setDate(today.getDate() + i + 1);
+
+          return {
+            day: date.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+            }),
+            rate: todayRate, // This could be null if todayRate is null
+            type: "forecast",
+          };
+        });
+
+        setHistory([...past, ...future]);
+      }
+    } catch (err) {
+      console.error("Erreur fetch forecast:", err);
+    }
   };
 
   const handleContinue = () => {
     setHasConverted(true);
+    setCurrentPage(0);
     fetchData();
   };
 
-  const rate = todayParallel || 1;
+  const rate = typeof todayParallel === "number" ? todayParallel : 1;
   const converted = to === "DZD" ? amount * rate : amount / rate;
 
   const inverse = () => {
@@ -68,7 +135,10 @@ export default function Estimate() {
   const minPoint = useMemo(
     () =>
       history.reduce(
-        (a, b) => (a.rate < b.rate ? a : b),
+        (a, b) => {
+          if (!b.rate) return a;
+          return a.rate < b.rate ? a : b;
+        },
         { rate: Infinity, day: "" }
       ),
     [history]
@@ -77,16 +147,22 @@ export default function Estimate() {
   const maxPoint = useMemo(
     () =>
       history.reduce(
-        (a, b) => (a.rate > b.rate ? a : b),
+        (a, b) => {
+          if (!b.rate) return a;
+          return a.rate > b.rate ? a : b;
+        },
         { rate: -Infinity, day: "" }
       ),
     [history]
   );
 
-  // Pagination pour forecast
-  const forecastData = history.filter((d) => d.type === "forecast");
+  /* =============================
+   * PAGINATION
+   * ============================= */
+  const forecastData = history.filter((d) => d.type === "forecast" && d.rate !== null);
   const itemsPerPage = 6;
   const totalPages = Math.ceil(forecastData.length / itemsPerPage);
+
   const paginatedData = forecastData.slice(
     currentPage * itemsPerPage,
     (currentPage + 1) * itemsPerPage
@@ -100,10 +176,13 @@ export default function Estimate() {
     if (currentPage > 0) setCurrentPage(currentPage - 1);
   };
 
+  // Filter history for chart to remove null rates
+  const chartHistory = history.filter((item) => item.rate !== null);
+
   return (
-    <section className="max-w-7xl mx-auto px-6 py-16">
-      <div className="bg-white rounded-2xl shadow-xl p-8">
-        {/* CONVERTER SECTION */}
+    <section className="max-w-4xl mx-auto px-6 py-16">
+      <div className="bg-white rounded-2xl shadow-2xl p-8">
+        {/* CONVERTER */}
         <div className="max-w-2xl mx-auto">
           <h2 className="text-2xl font-semibold mb-6 text-center">
             Currency Converter
@@ -114,31 +193,28 @@ export default function Estimate() {
             type="number"
             value={amount}
             onChange={(e) => setAmount(Number(e.target.value))}
-            className="w-full border rounded-lg px-4 py-3 mt-1 focus:outline-none focus:ring-2 focus:ring-[#0B5D1E]"
+            className="w-full border rounded-lg px-4 py-3 mt-1"
           />
 
           <div className="flex gap-3 mt-4">
             <select
               value={from}
               onChange={(e) => setFrom(e.target.value)}
-              className="flex-1 border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-[#0B5D1E]"
+              className="flex-1 border rounded-lg px-3 py-3"
             >
               <option>USD</option>
               <option>EUR</option>
               <option>DZD</option>
             </select>
 
-            <button
-              onClick={inverse}
-              className="px-4 text-[#0B5D1E] font-bold text-xl hover:bg-gray-50 rounded-lg transition"
-            >
+            <button onClick={inverse} className="px-4 font-bold text-xl">
               ⇅
             </button>
 
             <select
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              className="flex-1 border rounded-lg px-3 py-3 focus:outline-none focus:ring-2 focus:ring-[#0B5D1E]"
+              className="flex-1 border rounded-lg px-3 py-3"
             >
               <option>DZD</option>
               <option>USD</option>
@@ -150,189 +226,134 @@ export default function Estimate() {
           <input
             readOnly
             value={`${converted.toLocaleString()} ${to}`}
-            className="w-full border rounded-lg px-4 py-3 mt-1 bg-gray-50 font-semibold text-lg"
+            className="w-full border rounded-lg px-4 py-3 mt-1 bg-gray-50 font-semibold"
           />
 
-          <button 
+          <button
             onClick={handleContinue}
-            className="w-full mt-6 bg-[#0B5D1E] text-white py-3 rounded-xl font-medium hover:bg-[#0a4d19] transition"
+            className="w-full mt-6 bg-[#0B5D1E] text-white py-3 rounded-xl"
           >
             Continue
           </button>
         </div>
 
-        {/* CHART SECTION */}
+        {/* CHART + TABLE */}
         {hasConverted && (
-        <div className="mt-12 border-t pt-8">
-          <div className="flex justify-between items-start mb-4">
-            <div>
-              <p className="text-sm text-gray-500 mb-1">
-                {from} → {to}
-              </p>
-              <p className="text-4xl font-bold text-gray-800">
-                {todayParallel.toFixed(2)}
-              </p>
-            </div>
-
-            <div className="flex gap-6 text-sm">
-              <div className="text-center">
-                <div className="flex items-center gap-1 mb-1">
-                  <span className="w-3 h-3 rounded-full bg-[#0B5D1E]"></span>
-                  <span className="text-gray-500">Min</span>
-                </div>
-                <p className="font-semibold text-gray-800">
-                  {minPoint.rate !== Infinity ? minPoint.rate.toFixed(2) : "-"}
+          <div className="mt-12 border-t pt-8">
+            <div className="flex justify-between mb-4">
+              <div>
+                <p className="text-sm text-gray-500">
+                  {from} → {to}
+                </p>
+                <p className="text-4xl font-bold">
+                  {typeof todayParallel === "number"
+                    ? todayParallel.toFixed(2)
+                    : "--"}
                 </p>
               </div>
-              <div className="text-center">
-                <div className="flex items-center gap-1 mb-1">
-                  <span className="w-3 h-3 rounded-full bg-[#D4AF37]"></span>
-                  <span className="text-gray-500">Max</span>
+
+              <div className="flex gap-6 text-sm">
+                <div>
+                  <p className="text-gray-500">Min</p>
+                  <p className="font-semibold">
+                    {minPoint.rate !== Infinity && minPoint.rate !== -Infinity
+                      ? minPoint.rate.toFixed(2)
+                      : "-"}
+                  </p>
                 </div>
-                <p className="font-semibold text-gray-800">
-                  {maxPoint.rate !== -Infinity ? maxPoint.rate.toFixed(2) : "-"}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="h-72 bg-gradient-to-br from-gray-50 to-white rounded-xl p-6 shadow-inner border border-gray-100">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={history}
-                margin={{ top: 5, right: 20, left: 10, bottom: 5 }}
-              >
-                <Line
-                  type="monotone"
-                  dataKey="rate"
-                  stroke="#B91C1C"
-                  strokeWidth={3}
-                  dot={false}
-                  data={history.filter((h) => h.type === "history")}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="rate"
-                  stroke="#0B5D1E"
-                  strokeWidth={3}
-                  dot={false}
-                  strokeDasharray="5 5"
-                  data={history.filter((h) => h.type === "forecast")}
-                />
-                <XAxis dataKey="day" stroke="#9CA3AF" tickLine={false} />
-                <YAxis 
-                  stroke="#9CA3AF" 
-                  tickLine={false} 
-                  axisLine={false}
-                  domain={['dataMin - 5', 'dataMax + 5']}
-                  tickCount={8}
-                />
-                <Tooltip />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* FORECAST TABLE WITH PAGINATION */}
-          <div className="mt-8">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">Next 30 days forecast</h3>
-              <div className="text-sm text-gray-500">
-                Page {currentPage + 1} of {totalPages}
+                <div>
+                  <p className="text-gray-500">Max</p>
+                  <p className="font-semibold">
+                    {maxPoint.rate !== -Infinity && maxPoint.rate !== Infinity
+                      ? maxPoint.rate.toFixed(2)
+                      : "-"}
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div className="border rounded-lg overflow-hidden">
-              <div className="grid grid-cols-3 bg-gradient-to-r from-[#0B5D1E] to-[#0a4d19] text-white px-4 py-3 font-medium text-sm">
-                <span>Date</span>
-                <span>Rate</span>
-                <span className="text-right">Change</span>
-              </div>
-
-              <div className="divide-y">
-                {paginatedData.map((d, i) => {
-                  const globalIndex = currentPage * itemsPerPage + i;
-                  const prev = forecastData[globalIndex - 1];
-                  const diff = prev ? d.rate - prev.rate : 0;
-                  const isPositive = diff > 0;
-
-                  return (
-                    <div
-                      key={d.day + i}
-                      className="grid grid-cols-3 px-4 py-3 hover:bg-gray-50 transition-colors"
-                    >
-                      <span className="text-gray-600 font-medium">{d.day}</span>
-                      <span className="font-semibold text-gray-900">
-                        {d.rate.toFixed(4)}
-                      </span>
-                      <div className="text-right">
-                        {globalIndex > 0 && (
-                          <span
-                            className={`inline-flex items-center gap-1 text-sm font-medium ${
-                              isPositive ? "text-green-600" : "text-red-600"
-                            }`}
-                          >
-                            {isPositive ? (
-                              <TrendingUp size={14} />
-                            ) : (
-                              <TrendingDown size={14} />
-                            )}
-                            {isPositive ? "+" : ""}
-                            {diff.toFixed(4)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chartHistory}>
+                  <Line
+                    dataKey="rate"
+                    stroke="#B91C1C"
+                    strokeWidth={3}
+                    dot={false}
+                    data={chartHistory.filter((h) => h.type === "history")}
+                  />
+                  <Line
+                    dataKey="rate"
+                    stroke="#0B5D1E"
+                    strokeWidth={3}
+                    dot={false}
+                    strokeDasharray="5 5"
+                    data={chartHistory.filter((h) => h.type === "forecast")}
+                  />
+                  <XAxis dataKey="day" />
+                  <YAxis />
+                  <Tooltip 
+                    formatter={(value) => [
+                      typeof value === "number" ? value.toFixed(4) : value,
+                      "Rate"
+                    ]}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
             </div>
 
-            {/* PAGINATION CONTROLS */}
-            <div className="flex items-center justify-between mt-4">
-              <button
-                onClick={prevPage}
-                disabled={currentPage === 0}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition ${
-                  currentPage === 0
-                    ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                    : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-50"
-                }`}
-              >
-                <ChevronLeft size={18} />
-                Previous
-              </button>
+            {/* FORECAST TABLE */}
+            <div className="mt-8">
+              <h3 className="text-lg font-semibold mb-4">
+                Next 30 days forecast
+              </h3>
 
-              <div className="flex gap-2">
-                {Array.from({ length: totalPages }, (_, i) => (
-                  <button
+              {paginatedData.map((d, i) => {
+                const globalIndex = currentPage * itemsPerPage + i;
+                const prev = forecastData[globalIndex - 1];
+                const diff = prev && d.rate && prev.rate ? d.rate - prev.rate : 0;
+                const isPositive = diff > 0;
+
+                return (
+                  <div
                     key={i}
-                    onClick={() => setCurrentPage(i)}
-                    className={`w-10 h-10 rounded-lg font-medium transition ${
-                      currentPage === i
-                        ? "bg-[#0B5D1E] text-white"
-                        : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-50"
-                    }`}
+                    className="flex justify-between py-2 border-b"
                   >
-                    {i + 1}
-                  </button>
-                ))}
-              </div>
+                    <span>{d.day}</span>
+                    <span>{d.rate ? d.rate.toFixed(4) : "--"}</span>
+                    <span
+                      className={
+                        diff === 0 ? "" : isPositive ? "text-green-600" : "text-red-600"
+                      }
+                    >
+                      {diff !== 0 && (isPositive ? "+" : "")}
+                      {diff.toFixed(4)}
+                    </span>
+                  </div>
+                );
+              })}
 
-              <button
-                onClick={nextPage}
-                disabled={currentPage === totalPages - 1}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition ${
-                  currentPage === totalPages - 1
-                    ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                    : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-50"
-                }`}
-              >
-                Next
-                <ChevronRight size={18} />
-              </button>
+              <div className="flex justify-between mt-4">
+                <button 
+                  onClick={prevPage} 
+                  disabled={currentPage === 0}
+                  className={`p-2 ${currentPage === 0 ? 'text-gray-400' : 'text-black'}`}
+                >
+                  <ChevronLeft />
+                </button>
+                <div className="text-sm text-gray-600">
+                  Page {currentPage + 1} of {totalPages || 1}
+                </div>
+                <button
+                  onClick={nextPage}
+                  disabled={currentPage === totalPages - 1}
+                  className={`p-2 ${currentPage === totalPages - 1 ? 'text-gray-400' : 'text-black'}`}
+                >
+                  <ChevronRight />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
         )}
       </div>
     </section>
