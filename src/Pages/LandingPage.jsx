@@ -9,8 +9,6 @@ import StarrySky from "../Components/sky.jsx";
 function LandingPage() {
   return (
     <div className="flex flex-col min-h-screen relative">
-      {/* Starry sky behind everything */}
-      <StarrySky />
       <Navbar />
       <Hero />
       <CallToAction />  

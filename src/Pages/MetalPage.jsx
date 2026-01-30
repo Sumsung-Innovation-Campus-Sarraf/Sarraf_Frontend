@@ -253,7 +253,7 @@ export default function MetalsPage() {
   ======================= */
   return (
     <>
-      <StarrySky />
+      
       <div className="flex justify-center min-h-screen px-6">
         <div className="max-w-5xl w-full bg-white rounded-2xl shadow-xl p-10 space-y-12">
           <div className="flex gap-4 justify-center flex-wrap">

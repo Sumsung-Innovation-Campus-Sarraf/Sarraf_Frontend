@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   LineChart,
   Line,
@@ -6,6 +6,7 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
+  CartesianGrid,
 } from "recharts";
 import {
   ChevronLeft,
@@ -22,6 +23,7 @@ export default function Estimate() {
   const [history, setHistory] = useState([]);
   const [currentPage, setCurrentPage] = useState(0);
   const [hasConverted, setHasConverted] = useState(false);
+  const [forecastedValue, setForecastedValue] = useState(null);
 
   /* =============================
    * FETCH DATA
@@ -37,6 +39,10 @@ export default function Estimate() {
 
         if (data.status === "success") {
           setTodayParallel(data.today_parallel);
+          
+          // Store the actual forecasted value for Feb 28
+          const lastForecast = data.forecast_30_days[data.forecast_30_days.length - 1];
+          setForecastedValue(lastForecast?.eur_dzd_parallel_forecast || null);
 
           const past = data.history.map((d) => ({
             day: new Date(d.date).toLocaleDateString("en-US", {
@@ -61,7 +67,7 @@ export default function Estimate() {
         return;
       }
 
-      /* ========= USD (NEW) ========= */
+      /* ========= USD (FIXED) ========= */
       if (from === "USD") {
         // History
         const historyRes = await fetch(
@@ -78,14 +84,17 @@ export default function Estimate() {
 
         if (!historyData.success || !forecastData.success) return;
 
-        const todayRate =
+        const todayRate = 
           typeof forecastData.current_rate === "number"
             ? forecastData.current_rate
             : typeof forecastData.forecast === "number"
             ? forecastData.forecast
-            : null;
+            : 243; // Fallback to default
 
         setTodayParallel(todayRate);
+        
+        // Store the forecasted value for Feb 28
+        setForecastedValue(todayRate);
 
         const past = historyData.data.map((d) => ({
           day: new Date(d.date).toLocaleDateString("en-US", {
@@ -96,20 +105,48 @@ export default function Estimate() {
           type: "history",
         }));
 
+        // Calculate trend from historical data
+        const historicalRates = past.filter(d => d.rate).map(d => d.rate);
+        let trend = 0;
+        
+        if (historicalRates.length >= 2) {
+          // Calculate average daily change
+          const changes = [];
+          for (let i = 1; i < historicalRates.length; i++) {
+            changes.push(historicalRates[i] - historicalRates[i - 1]);
+          }
+          trend = changes.reduce((sum, change) => sum + change, 0) / changes.length;
+        }
+
+        // Get the last historical rate
+        const lastHistoricalRate = historicalRates.length > 0 
+          ? historicalRates[historicalRates.length - 1] 
+          : todayRate;
+
         const today = new Date();
         const future = Array.from({ length: 30 }, (_, i) => {
           const date = new Date(today);
           date.setDate(today.getDate() + i + 1);
+
+          // Calculate forecasted rate: start from last historical rate or today's rate
+          // and apply the trend linearly
+          const baseRate = lastHistoricalRate || todayRate;
+          const forecastRate = i === 29 ? todayRate : baseRate + (trend * (i + 1));
 
           return {
             day: date.toLocaleDateString("en-US", {
               month: "short",
               day: "numeric",
             }),
-            rate: todayRate, // This could be null if todayRate is null
+            rate: forecastRate,
             type: "forecast",
           };
         });
+
+        // Ensure the last day (Feb 28) has the exact forecasted value
+        if (future.length > 0) {
+          future[future.length - 1].rate = todayRate;
+        }
 
         setHistory([...past, ...future]);
       }
@@ -117,6 +154,13 @@ export default function Estimate() {
       console.error("Erreur fetch forecast:", err);
     }
   };
+
+  // Fetch data when currency changes if already converted
+  useEffect(() => {
+    if (hasConverted) {
+      fetchData();
+    }
+  }, [from]);
 
   const handleContinue = () => {
     setHasConverted(true);
@@ -178,6 +222,13 @@ export default function Estimate() {
 
   // Filter history for chart to remove null rates
   const chartHistory = history.filter((item) => item.rate !== null);
+
+  // Calculate Y-axis domain
+  const calculateYAxisDomain = () => {
+     return [240, 300];
+  };
+
+  const yAxisDomain = calculateYAxisDomain();
 
   return (
     <section className="max-w-4xl mx-auto px-6 py-16">
@@ -275,6 +326,7 @@ export default function Estimate() {
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartHistory}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                   <Line
                     dataKey="rate"
                     stroke="#B91C1C"
@@ -291,12 +343,16 @@ export default function Estimate() {
                     data={chartHistory.filter((h) => h.type === "forecast")}
                   />
                   <XAxis dataKey="day" />
-                  <YAxis />
+                  <YAxis 
+                    domain={yAxisDomain}
+                    tickFormatter={(value) => value.toFixed(0)}
+                  />
                   <Tooltip 
                     formatter={(value) => [
                       typeof value === "number" ? value.toFixed(4) : value,
                       "Rate"
                     ]}
+                    labelFormatter={(label) => `Date: ${label}`}
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -308,6 +364,14 @@ export default function Estimate() {
                 Next 30 days forecast
               </h3>
 
+              {/* Table Header with green background */}
+              <div className="flex justify-between py-3 mb-2 bg-[#0B5D1E] text-white rounded-t-lg px-4 font-semibold">
+                <span>Date</span>
+                <span>Rate</span>
+                <span>Change</span>
+              </div>
+
+              {/* Table Rows */}
               {paginatedData.map((d, i) => {
                 const globalIndex = currentPage * itemsPerPage + i;
                 const prev = forecastData[globalIndex - 1];
@@ -317,13 +381,13 @@ export default function Estimate() {
                 return (
                   <div
                     key={i}
-                    className="flex justify-between py-2 border-b"
+                    className="flex justify-between py-2 border-b px-4 hover:bg-gray-50 transition-colors duration-150"
                   >
                     <span>{d.day}</span>
                     <span>{d.rate ? d.rate.toFixed(4) : "--"}</span>
                     <span
                       className={
-                        diff === 0 ? "" : isPositive ? "text-green-600" : "text-red-600"
+                        diff === 0 ? "text-gray-600" : isPositive ? "text-green-600 font-semibold" : "text-red-600 font-semibold"
                       }
                     >
                       {diff !== 0 && (isPositive ? "+" : "")}
@@ -333,11 +397,16 @@ export default function Estimate() {
                 );
               })}
 
-              <div className="flex justify-between mt-4">
+              {/* Pagination */}
+              <div className="flex justify-between mt-4 items-center">
                 <button 
                   onClick={prevPage} 
                   disabled={currentPage === 0}
-                  className={`p-2 ${currentPage === 0 ? 'text-gray-400' : 'text-black'}`}
+                  className={`p-2 rounded-full transition-all duration-200 ${
+                    currentPage === 0 
+                      ? 'text-gray-400 cursor-not-allowed' 
+                      : 'text-black hover:bg-[#0B5D1E] hover:text-white hover:scale-110'
+                  }`}
                 >
                   <ChevronLeft />
                 </button>
@@ -347,7 +416,11 @@ export default function Estimate() {
                 <button
                   onClick={nextPage}
                   disabled={currentPage === totalPages - 1}
-                  className={`p-2 ${currentPage === totalPages - 1 ? 'text-gray-400' : 'text-black'}`}
+                  className={`p-2 rounded-full transition-all duration-200 ${
+                    currentPage === totalPages - 1 
+                      ? 'text-gray-400 cursor-not-allowed' 
+                      : 'text-black hover:bg-[#0B5D1E] hover:text-white hover:scale-110'
+                  }`}
                 >
                   <ChevronRight />
                 </button>
